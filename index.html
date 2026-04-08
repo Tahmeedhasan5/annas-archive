@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timothy's Browser</title>
+<style>
+  /* ── Chrome Dark Theme exact palette ── */
+  :root {
+    --chrome-bg:        #202124;
+    --chrome-surface:   #292a2d;
+    --chrome-surface2:  #35363a;
+    --chrome-border:    #3c3f43;
+    --chrome-text:      #e8eaed;
+    --chrome-muted:     #9aa0a6;
+    --chrome-accent:    #8ab4f8;
+    --chrome-accent-h:  #aecbfa;
+    --chrome-hover:     rgba(255,255,255,0.08);
+    --chrome-active:    rgba(255,255,255,0.12);
+    --chrome-tab-bg:    #292a2d;
+    --chrome-tab-act:   #202124;
+    --chrome-red:       #f28b82;
+    --chrome-green:     #81c995;
+    --chrome-yellow:    #fdd663;
+    --bar-h:            40px;
+    --tab-h:            36px;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'Google Sans', 'Roboto', sans-serif;
+    background: var(--chrome-bg);
+    color: var(--chrome-text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-size: 13px;
+  }
+
+  /* ─── TITLEBAR / TRAFFIC LIGHTS ─── */
+  #titlebar {
+    height: 32px;
+    background: var(--chrome-surface);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 6px;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--chrome-border);
+    -webkit-app-region: drag;
+  }
+  .traffic { width:12px; height:12px; border-radius:50%; flex-shrink:0; cursor:pointer; }
+  .traffic.close  { background:#ff5f57; }
+  .traffic.min    { background:#febc2e; }
+  .traffic.max    { background:#28c840; }
+  #titlebar-title {
+    flex:1; text-align:center;
+    font-size:12px; color:var(--chrome-muted);
+    pointer-events:none;
+    letter-spacing:0.2px;
+  }
+
+  /* ─── TAB BAR ─── */
+  #tab-bar {
+    height: var(--tab-h);
+    background: var(--chrome-surface);
+    display: flex;
+    align-items: flex-end;
+    padding: 0 0 0 2px;
+    gap: 0;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 12px;
+    height: 30px;
+    min-width: 100px;
+    max-width: 240px;
+    background: var(--chrome-tab-bg);
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    position: relative;
+    color: var(--chrome-muted);
+    transition: background 0.12s, color 0.12s;
+    flex-shrink: 1;
+    border: 1px solid transparent;
+    border-bottom: none;
+    margin-bottom: 0;
+  }
+  .tab.active {
+    background: var(--chrome-tab-act);
+    color: var(--chrome-text);
+    border-color: var(--chrome-border);
+    z-index: 2;
+  }
+  .tab:hover:not(.active) { background: var(--chrome-active); color: var(--chrome-text); }
+
+  .tab-favicon { font-size: 14px; flex-shrink:0; width:16px; text-align:center; }
+  .tab-spinner {
+    width:14px; height:14px; border-radius:50%;
+    border:2px solid var(--chrome-border);
+    border-top-color: var(--chrome-accent);
+    animation: spin 0.6s linear infinite;
+    flex-shrink:0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .tab-title {
+    flex:1; overflow:hidden; text-overflow:ellipsis;
+    white-space:nowrap; font-size:12px;
+  }
+  .tab-close {
+    width:18px; height:18px; border-radius:50%;
+    background:transparent; border:none; cursor:pointer;
+    color:var(--chrome-muted); font-size:14px; line-height:1;
+    display:flex; align-items:center; justify-content:center;
+    transition:background 0.1s, color 0.1s;
+    flex-shrink:0;
+    opacity:0;
+  }
+  .tab:hover .tab-close,
+  .tab.active .tab-close { opacity:1; }
+  .tab-close:hover { background:var(--chrome-hover); color:var(--chrome-text); }
+
+  #new-tab-btn {
+    width:28px; height:28px; border-radius:50%;
+    background:transparent; border:none; cursor:pointer;
+    color:var(--chrome-muted); font-size:18px;
+    display:flex; align-items:center; justify-content:center;
+    margin: 0 4px 2px 4px;
+    transition:background 0.12s, color 0.12s;
+    flex-shrink:0;
+  }
+  #new-tab-btn:hover { background:var(--chrome-hover); color:var(--chrome-text); }
+
+  /* ─── OMNIBOX / NAV BAR ─── */
+  #nav-bar {
+    height: var(--bar-h);
+    background: var(--chrome-bg);
+    border-bottom: 1px solid var(--chrome-border);
+    display: flex;
+    align-items: center;
+    padding: 0 8px;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .nav-btn {
+    width:32px; height:32px; border-radius:50%;
+    background:transparent; border:none; cursor:pointer;
+    color:var(--chrome-muted); font-size:18px;
+    display:flex; align-items:center; justify-content:center;
+    transition:background 0.12s, color 0.12s;
+    flex-shrink:0;
+  }
+  .nav-btn:hover:not(:disabled) { background:var(--chrome-hover); color:var(--chrome-text); }
+  .nav-btn:disabled { opacity:0.35; cursor:default; }
+
+  /* ─── OMNIBOX ─── */
+  #omnibox-wrap {
+    flex:1; position:relative;
+    display:flex; align-items:center;
+  }
+  #omnibox {
+    width:100%;
+    height:32px;
+    background: var(--chrome-surface2);
+    border: 1px solid transparent;
+    border-radius: 16px;
+    padding: 0 36px 0 36px;
+    color: var(--chrome-text);
+    font-size: 14px;
+    font-family: 'Google Sans', 'Roboto', sans-serif;
+    outline: none;
+    caret-color: var(--chrome-accent);
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+  #omnibox:focus {
+    background: var(--chrome-surface);
+    border-color: var(--chrome-accent);
+    box-shadow: 0 0 0 2px rgba(138,180,248,0.2);
+    border-radius: 6px 6px 0 0;
+  }
+  #omnibox::placeholder { color:var(--chrome-muted); }
+  #omnibox-lock {
+    position:absolute; left:12px; font-size:13px;
+    pointer-events:none; color:var(--chrome-muted);
+    z-index:1;
+  }
+  #omnibox-clear {
+    position:absolute; right:10px;
+    background:transparent; border:none; cursor:pointer;
+    color:var(--chrome-muted); font-size:16px; padding:2px 4px;
+    display:none; z-index:1;
+    transition:color 0.1s;
+  }
+  #omnibox-clear:hover { color:var(--chrome-text); }
+  #omnibox:not(:placeholder-shown) ~ #omnibox-clear { display:block; }
+
+  /* ─── AUTOCOMPLETE DROPDOWN ─── */
+  #autocomplete {
+    position:absolute; top:32px; left:0; right:0;
+    background: var(--chrome-surface);
+    border: 1px solid var(--chrome-accent);
+    border-top: none;
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    z-index: 1000;
+    display:none;
+    overflow:hidden;
+    max-height:320px;
+    overflow-y:auto;
+  }
+  #autocomplete.open { display:block; }
+
+  .ac-item {
+    display:flex; align-items:center; gap:10px;
+    padding: 9px 14px;
+    cursor:pointer;
+    transition:background 0.1s;
+    border-bottom: 1px solid var(--chrome-border);
+  }
+  .ac-item:last-child { border-bottom:none; }
+  .ac-item:hover, .ac-item.focused { background:var(--chrome-hover); }
+  .ac-icon { font-size:14px; color:var(--chrome-muted); flex-shrink:0; width:18px; text-align:center; }
+  .ac-text { flex:1; overflow:hidden; }
+  .ac-main { font-size:13px; color:var(--chrome-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ac-main b { color:var(--chrome-accent); font-weight:600; }
+  .ac-sub  { font-size:11px; color:var(--chrome-muted); margin-top:1px; }
+  .ac-tab-arrow {
+    font-size:11px; color:var(--chrome-muted);
+    background:var(--chrome-surface2); padding:2px 6px;
+    border-radius:4px; flex-shrink:0;
+  }
+
+  /* ─── MENU DOTS ─── */
+  #menu-btn {
+    width:32px; height:32px; border-radius:50%;
+    background:transparent; border:none; cursor:pointer;
+    color:var(--chrome-muted); font-size:20px; letter-spacing:0;
+    display:flex; align-items:center; justify-content:center;
+    transition:background 0.12s; flex-shrink:0;
+    line-height:1;
+  }
+  #menu-btn:hover { background:var(--chrome-hover); color:var(--chrome-text); }
+
+  /* ─── CONTENT ─── */
+  #content-area {
+    flex:1; position:relative; overflow:hidden;
+    background: var(--chrome-bg);
+  }
+  .browser-frame {
+    position:absolute; inset:0;
+    display:none; flex-direction:column;
+  }
+  .browser-frame.active { display:flex; }
+
+  iframe.proxy-frame {
+    flex:1; border:none; background:white;
+  }
+
+  /* ─── LOADING BAR ─── */
+  #loading-bar {
+    position:fixed;
+    top:calc(32px + var(--tab-h) + var(--bar-h));
+    left:0; right:0; height:3px;
+    background: linear-gradient(90deg, var(--chrome-accent), #c58af9);
+    transform: scaleX(0);
+    transform-origin:left;
+    z-index:999; display:none;
+    border-radius:0 2px 2px 0;
+  }
+  #loading-bar.loading {
+    display:block;
+    animation: load 1.8s cubic-bezier(0.4,0,0.2,1) infinite;
+  }
+  @keyframes load {
+    0%   { transform: scaleX(0); opacity:1; }
+    70%  { transform: scaleX(0.85); opacity:1; }
+    100% { transform: scaleX(1); opacity:0; }
+  }
+
+  /* ─── NEW TAB PAGE ─── */
+  .newtab-page {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:28px; padding:40px;
+    background: var(--chrome-bg);
+    position:relative; overflow:hidden;
+  }
+
+  .nt-time {
+    font-size: 72px;
+    font-weight: 300;
+    color: var(--chrome-text);
+    letter-spacing: -2px;
+    line-height: 1;
+  }
+  .nt-date {
+    font-size: 14px;
+    color: var(--chrome-muted);
+    margin-top: -16px;
+    letter-spacing: 0.3px;
+  }
+
+  .nt-google-logo {
+    display:flex; align-items:center; gap:1px;
+    font-size:44px; font-weight:700; letter-spacing:-1px;
+    line-height:1; margin-bottom:-8px;
+  }
+  .g-blue { color: #8ab4f8; }
+  .g-red  { color: #f28b82; }
+  .g-yellow{ color: #fdd663; }
+  .g-green{ color: #81c995; }
+
+  .nt-search-box {
+    display:flex; align-items:center;
+    background: var(--chrome-surface);
+    border: 1px solid var(--chrome-border);
+    border-radius: 24px;
+    padding: 0 20px;
+    width: min(560px, 90vw);
+    height: 48px;
+    gap: 12px;
+    cursor:text;
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .nt-search-box:focus-within {
+    box-shadow: 0 1px 6px rgba(0,0,0,0.4);
+    border-color: var(--chrome-surface2);
+  }
+  .nt-search-icon { color:var(--chrome-muted); font-size:18px; flex-shrink:0; }
+  .nt-search-box input {
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--chrome-text); font-size:16px;
+    font-family:'Google Sans','Roboto',sans-serif;
+    caret-color:var(--chrome-accent);
+  }
+  .nt-search-box input::placeholder { color:var(--chrome-muted); }
+
+  .nt-shortcuts {
+    display:flex; gap:8px; flex-wrap:wrap;
+    justify-content:center; max-width:560px;
+  }
+  .shortcut {
+    display:flex; flex-direction:column; align-items:center;
+    gap:6px; cursor:pointer; padding:12px 10px;
+    border-radius:12px; width:76px;
+    transition:background 0.12s;
+  }
+  .shortcut:hover { background:var(--chrome-hover); }
+  .shortcut-icon {
+    width:48px; height:48px; border-radius:50%;
+    background:var(--chrome-surface);
+    display:flex; align-items:center; justify-content:center;
+    font-size:22px; border:1px solid var(--chrome-border);
+  }
+  .shortcut-label { font-size:11px; color:var(--chrome-muted); text-align:center; }
+
+  /* ─── STATUS BAR ─── */
+  #status-bar {
+    height:20px; background:var(--chrome-surface);
+    border-top:1px solid var(--chrome-border);
+    display:flex; align-items:center;
+    padding:0 10px; gap:14px; flex-shrink:0;
+  }
+  .status-item { font-size:11px; color:var(--chrome-muted); }
+  #status-url { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ─── ERROR PAGE ─── */
+  .error-page {
+    flex:1; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:16px; padding:60px; text-align:center;
+  }
+  .error-dino { font-size:64px; }
+  .error-code { font-size:24px; font-weight:500; color:var(--chrome-text); }
+  .error-msg  { font-size:14px; color:var(--chrome-muted); max-width:400px; line-height:1.7; }
+  .error-retry {
+    background:var(--chrome-accent); color:#202124;
+    border:none; border-radius:20px; padding:8px 20px;
+    font-size:13px; font-weight:600; cursor:pointer;
+    transition:background 0.15s;
+    font-family:'Google Sans',sans-serif;
+  }
+  .error-retry:hover { background:var(--chrome-accent-h); }
+</style>
+</head>
+<body>
+
+<div id="loading-bar"></div>
+
+<!-- TITLEBAR -->
+<div id="titlebar">
+  <div class="traffic close"  title="Close"></div>
+  <div class="traffic min"    title="Minimize"></div>
+  <div class="traffic max"    title="Maximize"></div>
+  <div id="titlebar-title">Timothy's Browser</div>
+</div>
+
+<!-- TAB BAR -->
+<div id="tab-bar">
+  <button id="new-tab-btn" title="New tab (Ctrl+T)" onclick="newTab()">+</button>
+</div>
+
+<!-- NAV BAR -->
+<div id="nav-bar">
+  <button class="nav-btn" id="btn-back"    title="Back (Alt+←)"    onclick="navBack()">&#8592;</button>
+  <button class="nav-btn" id="btn-fwd"     title="Forward (Alt+→)" onclick="navFwd()">&#8594;</button>
+  <button class="nav-btn" id="btn-reload"  title="Reload (Ctrl+R)" onclick="navReload()" id="btn-reload">&#10227;</button>
+  <button class="nav-btn" id="btn-home"    title="New Tab"         onclick="goHome()">⌂</button>
+
+  <div id="omnibox-wrap">
+    <span id="omnibox-lock">🔒</span>
+    <input id="omnibox" type="text" placeholder="Search Google or type a URL"
+      autocomplete="off" spellcheck="false"
+      oninput="onOmniInput()"
+      onkeydown="onOmniKey(event)"
+      onfocus="onOmniFocus()"
+      onblur="onOmniBlur()"
+    />
+    <button id="omnibox-clear" onclick="clearOmni()" tabindex="-1">×</button>
+    <div id="autocomplete"></div>
+  </div>
+
+  <button id="menu-btn" title="Timothy's Browser menu">⋮</button>
+</div>
+
+<!-- CONTENT -->
+<div id="content-area"></div>
+
+<!-- STATUS BAR -->
+<div id="status-bar">
+  <div class="status-item" id="status-url">Timothy's Browser</div>
+  <div class="status-item" id="status-proxy">🛡 Proxy ready</div>
+</div>
+
+<script>
+// ── CONFIG ───────────────────────────────────────────────────────────────────
+// Change this to your deployed backend URL (e.g. https://timothys-browser.up.railway.app)
+const PROXY_BACKEND = window.PROXY_BACKEND || (window.location.hostname === 'localhost' ? 'http://localhost:8080' : window.location.origin);
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+let tabs = [], activeId = null, tabN = 0;
+let acItems = [], acFocus = -1, acOpen = false;
+let blurTimeout = null;
+
+// ── TABS ─────────────────────────────────────────────────────────────────────
+function newTab(url='') {
+  const id = ++tabN;
+  tabs.push({ id, title:'New Tab', url:'', favicon:'🌐', loading:false, history:[], hi:-1 });
+  createFrame(id);
+  renderTabs();
+  switchTab(id);
+  if (url) loadUrl(url, id);
+  else setTimeout(()=>document.getElementById('omnibox').focus(), 50);
+}
+
+function closeTab(id, e) {
+  e && e.stopPropagation();
+  const idx = tabs.findIndex(t=>t.id===id);
+  tabs.splice(idx, 1);
+  document.getElementById('frame-'+id)?.remove();
+  if (!tabs.length) { newTab(); return; }
+  switchTab(tabs[Math.min(idx, tabs.length-1)].id);
+  renderTabs();
+}
+
+function switchTab(id) {
+  activeId = id;
+  document.querySelectorAll('.browser-frame').forEach(f=>f.classList.remove('active'));
+  document.getElementById('frame-'+id)?.classList.add('active');
+  renderTabs();
+  const t = getTab(id);
+  if (!t) return;
+  const omni = document.getElementById('omnibox');
+  omni.value = t.url || '';
+  updateLock(t.url);
+  updateNavBtns(t);
+  setStatus(t.url || 'Timothy\'s Browser');
+  updateTitlebar(t.title);
+}
+
+function getTab(id) { return tabs.find(t=>t.id===id); }
+
+function renderTabs() {
+  const bar = document.getElementById('tab-bar');
+  bar.querySelectorAll('.tab').forEach(e=>e.remove());
+  const btn = document.getElementById('new-tab-btn');
+  tabs.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'tab' + (t.id===activeId?' active':'');
+    el.innerHTML = `
+      ${t.loading
+        ? `<div class="tab-spinner"></div>`
+        : `<div class="tab-favicon">${t.favicon}</div>`}
+      <div class="tab-title">${esc(t.title)}</div>
+      <button class="tab-close">×</button>
+    `;
+    el.querySelector('.tab-close').onclick = e=>closeTab(t.id,e);
+    el.onclick = e=>{ if(!e.target.classList.contains('tab-close')) switchTab(t.id); };
+    bar.insertBefore(el, btn);
+  });
+}
+
+function esc(s='') {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── FRAMES ───────────────────────────────────────────────────────────────────
+function createFrame(id) {
+  const area = document.getElementById('content-area');
+  const div = document.createElement('div');
+  div.className = 'browser-frame'; div.id = 'frame-'+id;
+  div.innerHTML = newTabHTML();
+  area.appendChild(div);
+  // wire new-tab search
+  const inp = div.querySelector('.nt-search-box input');
+  if (inp) {
+    inp.addEventListener('keydown', e=>{
+      if (e.key==='Enter' && inp.value.trim()) loadUrl(inp.value.trim(), id);
+    });
+  }
+  div.querySelectorAll('.shortcut').forEach(s=>{
+    s.onclick = ()=>loadUrl(s.dataset.url, id);
+  });
+  // clock
+  updateClock(div);
+}
+
+function updateClock(frame) {
+  const el = frame.querySelector('.nt-time');
+  const de = frame.querySelector('.nt-date');
+  if (!el) return;
+  const now = new Date();
+  el.textContent = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  if (de) de.textContent = now.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'});
+  setTimeout(()=>updateClock(frame), 1000);
+}
+
+const SHORTCUTS = [
+  { icon:'🌐', label:'Google',    url:'https://www.google.com' },
+  { icon:'📺', label:'YouTube',   url:'https://www.youtube.com' },
+  { icon:'🐦', label:'Twitter',   url:'https://twitter.com' },
+  { icon:'🟠', label:'Reddit',    url:'https://www.reddit.com' },
+  { icon:'📚', label:'Wikipedia', url:'https://en.wikipedia.org' },
+  { icon:'🐙', label:'GitHub',    url:'https://github.com' },
+  { icon:'🎮', label:'Games',     url:'https://www.coolmathgames.com' },
+  { icon:'📰', label:'News',      url:'https://news.google.com' },
+];
+
+function newTabHTML() {
+  return `
+    <div class="newtab-page">
+      <div class="nt-time"></div>
+      <div class="nt-date"></div>
+      <div class="nt-google-logo">
+        <span class="g-blue">G</span><span class="g-red">o</span><span class="g-yellow">o</span><span class="g-blue">g</span><span class="g-green">l</span><span class="g-red">e</span>
+      </div>
+      <div class="nt-search-box">
+        <span class="nt-search-icon">🔍</span>
+        <input type="text" placeholder="Search Google or type a URL" autocomplete="off" spellcheck="false"/>
+      </div>
+      <div class="nt-shortcuts">
+        ${SHORTCUTS.map(s=>`
+          <div class="shortcut" data-url="${s.url}">
+            <div class="shortcut-icon">${s.icon}</div>
+            <div class="shortcut-label">${s.label}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+// ── NAVIGATION ───────────────────────────────────────────────────────────────
+function resolveUrl(raw) {
+  const q = raw.trim();
+  if (!q) return null;
+  // looks like a URL?
+  if (/^https?:\/\//i.test(q)) return q;
+  if (/^[\w-]+\.[\w.-]+(\/|$)/.test(q) && !q.includes(' ')) return 'https://'+q;
+  // treat as google search
+  return 'https://www.google.com/search?q='+encodeURIComponent(q)+'&hl=en';
+}
+
+function loadUrl(raw, tid) {
+  tid = tid || activeId;
+  const t = getTab(tid); if (!t) return;
+  const url = resolveUrl(raw); if (!url) return;
+
+  t.url = url; t.title = 'Loading…'; t.loading = true; t.favicon = '⏳';
+  if (tid===activeId) {
+    document.getElementById('omnibox').value = url;
+    updateLock(url); setStatus(url);
+  }
+  // push history
+  if (t.hi < t.history.length-1) t.history = t.history.slice(0, t.hi+1);
+  t.history.push(url); t.hi = t.history.length-1;
+  updateNavBtns(t);
+  renderTabs();
+  showLoading(true);
+
+  // Build proxy URL
+  const proxyUrl = PROXY_BACKEND + '/proxy?url=' + encodeURIComponent(url);
+
+  const frame = document.getElementById('frame-'+tid);
+  frame.innerHTML = `<iframe class="proxy-frame" id="iframe-${tid}"
+    src="${proxyUrl}"
+    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
+  ></iframe>`;
+
+  const iframe = frame.querySelector('iframe');
+  iframe.onload = () => {
+    t.loading = false;
+    showLoading(false);
+    try {
+      const doc = iframe.contentDocument;
+      t.title = doc?.title || hostname(url);
+    } catch { t.title = hostname(url); }
+    t.favicon = guessEmoji(url);
+    if (tid===activeId) { setStatus(url); updateTitlebar(t.title); }
+    renderTabs();
+  };
+  iframe.onerror = () => {
+    t.loading = false; showLoading(false);
+    showError(frame, tid, url);
+    renderTabs();
+  };
+}
+
+function showError(frame, tid, url) {
+  const t = getTab(tid); if(t){ t.title='Err'; t.favicon='⚠️'; }
+  frame.innerHTML = `
+    <div class="error-page">
+      <div class="error-dino">🦕</div>
+      <div class="error-code">This page can't be reached</div>
+      <div class="error-msg">
+        Make sure your <strong>Timothy's Browser backend server</strong> is running at <code style="color:var(--chrome-accent)">${PROXY_BACKEND}</code>
+        and that the target site isn't blocking proxy access.<br><br>
+        ERR_PROXY_CONNECTION_FAILED
+      </div>
+      <button class="error-retry" onclick="loadUrl('${esc(url)}', ${tid})">Try again</button>
+    </div>
+  `;
+}
+
+function navBack() {
+  const t = getTab(activeId); if(!t||t.hi<=0) return;
+  t.hi--; loadUrlDirect(t.history[t.hi]);
+}
+function navFwd() {
+  const t = getTab(activeId); if(!t||t.hi>=t.history.length-1) return;
+  t.hi++; loadUrlDirect(t.history[t.hi]);
+}
+function loadUrlDirect(url) {
+  const t = getTab(activeId); if(!t) return;
+  t.url = url;
+  document.getElementById('omnibox').value = url;
+  updateLock(url); setStatus(url);
+  const proxyUrl = PROXY_BACKEND + '/proxy?url=' + encodeURIComponent(url);
+  const frame = document.getElementById('frame-'+activeId);
+  frame.innerHTML = `<iframe class="proxy-frame" src="${proxyUrl}"
+    sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
+  ></iframe>`;
+  updateNavBtns(t);
+}
+function navReload() {
+  const t = getTab(activeId); if(t&&t.url) loadUrl(t.url);
+}
+function goHome() {
+  const t = getTab(activeId); if(!t) return;
+  t.url=''; t.title='New Tab'; t.favicon='🌐'; t.loading=false;
+  const frame = document.getElementById('frame-'+activeId);
+  frame.innerHTML = newTabHTML();
+  const inp = frame.querySelector('.nt-search-box input');
+  if(inp) inp.addEventListener('keydown', e=>{ if(e.key==='Enter'&&inp.value.trim()) loadUrl(inp.value.trim()); });
+  frame.querySelectorAll('.shortcut').forEach(s=>{ s.onclick=()=>loadUrl(s.dataset.url); });
+  updateClock(frame);
+  document.getElementById('omnibox').value = '';
+  renderTabs(); setStatus("Timothy's Browser");
+}
+
+// ── OMNIBOX + AUTOCOMPLETE ────────────────────────────────────────────────────
+const SEARCH_HISTORY = [
+  'google.com','youtube.com','twitter.com','reddit.com','github.com','wikipedia.org'
+];
+
+function onOmniFocus() {
+  const omni = document.getElementById('omnibox');
+  omni.select();
+  if (omni.value) showAC(omni.value);
+}
+
+function onOmniBlur() {
+  blurTimeout = setTimeout(hideAC, 180);
+}
+
+function onOmniInput() {
+  const v = document.getElementById('omnibox').value;
+  if (v.trim()) showAC(v); else hideAC();
+}
+
+function onOmniKey(e) {
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveFocus(1); return; }
+  if (e.key === 'ArrowUp')   { e.preventDefault(); moveFocus(-1); return; }
+  if (e.key === 'Escape')    { hideAC(); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (acFocus >= 0 && acItems[acFocus]) {
+      selectAC(acItems[acFocus]);
+    } else {
+      navigate();
+    }
+  }
+}
+
+function navigate() {
+  const v = document.getElementById('omnibox').value.trim();
+  hideAC();
+  if (v) loadUrl(v);
+}
+
+function clearOmni() {
+  document.getElementById('omnibox').value='';
+  hideAC();
+  document.getElementById('omnibox').focus();
+}
+
+// Google Suggest via JSONP
+let acTimer = null;
+function showAC(query) {
+  clearTimeout(acTimer);
+  acTimer = setTimeout(()=>fetchSuggestions(query), 120);
+}
+
+function fetchSuggestions(query) {
+  const q = query.trim(); if (!q) { hideAC(); return; }
+  // Build suggestions client-side + Google suggest via script injection
+  const localSugs = SEARCH_HISTORY
+    .filter(h => h.toLowerCase().includes(q.toLowerCase()))
+    .slice(0, 3)
+    .map(h => ({ type:'history', text:h, url:'https://'+h }));
+
+  renderAC([
+    ...localSugs,
+    { type:'search', text: q, sub:'Google Search' },
+    { type:'url',    text: 'https://'+q, sub:'Go to site' },
+  ], q);
+
+  // Fetch real Google suggestions
+  const cb = 'tb_cb_' + Date.now();
+  window[cb] = (data) => {
+    const sugs = (data[1]||[]).slice(0,5).map(s=>({ type:'search', text:s[0], sub:'Google Search' }));
+    renderAC([...localSugs, ...sugs], q);
+    delete window[cb];
+    document.getElementById('gs-script')?.remove();
+  };
+  const s = document.createElement('script');
+  s.id = 'gs-script';
+  s.src = `https://suggestqueries.google.com/complete/search?client=chrome&q=${encodeURIComponent(q)}&callback=${cb}`;
+  s.onerror = ()=>{ delete window[cb]; };
+  document.head.appendChild(s);
+}
+
+function renderAC(items, query) {
+  acItems = items; acFocus = -1;
+  const box = document.getElementById('autocomplete');
+  if (!items.length) { hideAC(); return; }
+  box.innerHTML = items.map((it,i)=>{
+    const icon = it.type==='history' ? '🕐' : it.type==='url' ? '🌐' : '🔍';
+    const highlighted = highlightMatch(esc(it.text), esc(query));
+    return `<div class="ac-item" data-i="${i}" onmousedown="selectAC(acItems[${i}])">
+      <div class="ac-icon">${icon}</div>
+      <div class="ac-text">
+        <div class="ac-main">${highlighted}</div>
+        ${it.sub ? `<div class="ac-sub">${it.sub}</div>`:''}
+      </div>
+    </div>`;
+  }).join('');
+  box.classList.add('open'); acOpen=true;
+}
+
+function highlightMatch(text, query) {
+  const re = new RegExp('('+query.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')', 'gi');
+  return text.replace(re, '<b>$1</b>');
+}
+
+function moveFocus(dir) {
+  if (!acOpen) return;
+  acFocus = Math.max(-1, Math.min(acItems.length-1, acFocus+dir));
+  document.querySelectorAll('.ac-item').forEach((el,i)=>{
+    el.classList.toggle('focused', i===acFocus);
+  });
+  if (acFocus>=0) document.getElementById('omnibox').value = acItems[acFocus].text;
+}
+
+function selectAC(item) {
+  clearTimeout(blurTimeout);
+  hideAC();
+  const omni = document.getElementById('omnibox');
+  omni.value = item.text;
+  loadUrl(item.text);
+}
+
+function hideAC() {
+  document.getElementById('autocomplete').classList.remove('open');
+  acOpen=false; acFocus=-1;
+}
+
+// ── HELPERS ──────────────────────────────────────────────────────────────────
+function hostname(url) {
+  try { return new URL(url).hostname; } catch { return url; }
+}
+const EMOJI_MAP = {
+  'google.com':'🔍','youtube.com':'📺','twitter.com':'🐦','x.com':'🐦',
+  'reddit.com':'🟠','wikipedia.org':'📚','github.com':'🐙',
+  'coolmathgames.com':'🎮','news.google.com':'📰'
+};
+function guessEmoji(url) {
+  try {
+    const h = new URL(url).hostname.replace('www.','');
+    return EMOJI_MAP[h]||'🌐';
+  } catch { return '🌐'; }
+}
+function updateLock(url) {
+  const lock = document.getElementById('omnibox-lock');
+  if (!url||url.startsWith('https://')) { lock.textContent='🔒'; }
+  else { lock.textContent='⚠️'; }
+}
+function updateNavBtns(t) {
+  document.getElementById('btn-back').disabled = !t||t.hi<=0;
+  document.getElementById('btn-fwd').disabled  = !t||t.hi>=t.history.length-1;
+}
+function showLoading(on) {
+  document.getElementById('loading-bar').className = on?'loading':'';
+}
+function setStatus(msg) {
+  document.getElementById('status-url').textContent = msg;
+}
+function updateTitlebar(title) {
+  document.getElementById('titlebar-title').textContent = title + " — Timothy's Browser";
+}
+
+// ── KEYBOARD SHORTCUTS ────────────────────────────────────────────────────────
+document.addEventListener('keydown', e=>{
+  if ((e.ctrlKey||e.metaKey) && e.key==='t') { e.preventDefault(); newTab(); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='w') { e.preventDefault(); closeTab(activeId); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='r') { e.preventDefault(); navReload(); }
+  if ((e.ctrlKey||e.metaKey) && e.key==='l') { e.preventDefault(); document.getElementById('omnibox').focus(); document.getElementById('omnibox').select(); }
+  if (e.altKey && e.key==='ArrowLeft')  navBack();
+  if (e.altKey && e.key==='ArrowRight') navFwd();
+});
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+newTab();
+</script>
+</body>
+</html>
